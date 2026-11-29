@@ -1,0 +1,90 @@
+{
+    "model_name": "Financial Health Predictor",
+    "model_specification": "Model 2 (Revised)",
+    "target": "Negative net income in the following fiscal year",
+    "features": [
+        "debt_to_assets",
+        "roa",
+        "revenue_growth",
+        "asset_turnover",
+        "interest_coverage",
+        "ocf_to_assets"
+    ],
+    "coefficients": {
+        "debt_to_assets": -0.0561262511523335,
+        "roa": -1.445580926846557,
+        "revenue_growth": 0.15770304748917938,
+        "asset_turnover": -0.04154643343094639,
+        "interest_coverage": -1.353439111519947,
+        "ocf_to_assets": -1.6562149426387267
+    },
+    "intercept": 0.090183807906349,
+    "scaler_mean": {
+        "debt_to_assets": 0.3489294740320441,
+        "roa": -0.2238839465314039,
+        "revenue_growth": 0.22939385874582915,
+        "asset_turnover": 1.0551208711248734,
+        "interest_coverage": -7.957641724331693,
+        "ocf_to_assets": -0.03970883558660192
+    },
+    "scaler_scale": {
+        "debt_to_assets": 0.6315821661994949,
+        "roa": 1.0408654492477556,
+        "revenue_growth": 0.9038120242115321,
+        "asset_turnover": 0.8765017749916054,
+        "interest_coverage": 124.58847661315728,
+        "ocf_to_assets": 0.4495537533856619
+    },
+    "lower_bounds": {
+        "debt_to_assets": 0.0,
+        "roa": -8.171044133964356,
+        "revenue_growth": -0.7949078921028282,
+        "asset_turnover": 0.010188014440707018,
+        "interest_coverage": -792.1910592803437,
+        "ocf_to_assets": -3.1030657102023373
+    },
+    "upper_bounds": {
+        "debt_to_assets": 5.085247723414088,
+        "roa": 0.3399151234150311,
+        "revenue_growth": 6.954133333333302,
+        "asset_turnover": 4.724636812737677,
+        "interest_coverage": 278.9335528172629,
+        "ocf_to_assets": 0.3580594538584646
+    },
+    "classification_threshold": 0.35,
+    "interest_expense_floor": 0.001,
+    "training_years": [
+        2005,
+        2017
+    ],
+    "validation_years": [
+        2019,
+        2020
+    ],
+    "testing_years": [
+        2022,
+        2024
+    ],
+    "training_observations": 45217,
+    "validation_observations": 5834,
+    "testing_observations": 8478,
+    "validation_metrics": {
+        "Accuracy": 0.7929379499485774,
+        "Precision": 0.7931596091205212,
+        "Recall": 0.7356495468277946,
+        "F1 Score": 0.7633228840125392,
+        "ROC-AUC": 0.8440616803500207,
+        "Average Precision": 0.8338765098064866,
+        "Brier Score": 0.16800768638198804,
+        "Threshold": 0.35
+    },
+    "testing_metrics": {
+        "Accuracy": 0.8343949044585988,
+        "Precision": 0.8261100771071523,
+        "Recall": 0.8055483536427275,
+        "F1 Score": 0.8156996587030717,
+        "ROC-AUC": 0.8921747877218661,
+        "Average Precision": 0.8809782551677173,
+        "Brier Score": 0.1467079965171639
+    }
+}
