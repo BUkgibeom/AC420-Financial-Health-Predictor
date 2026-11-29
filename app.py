@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import streamlit as st
-from financial_engine import analyze_company, predict_financial_health
+from financial_engine import analyze_company, predict_financial_health, DATABASE
 
 ROOT = Path(__file__).resolve().parent
 with (ROOT / 'model_parameters.json').open() as f:
@@ -23,14 +23,18 @@ def fetch(ticker):
 st.set_page_config(page_title='Financial Health Predictor', layout='wide')
 st.title('Financial Health Predictor')
 st.caption('AC420 • Boston University Questrom School of Business • GiBeom Kim and Myungjun Park')
+st.caption(f"SEC EDGAR snapshot exported {DATABASE['exported_at'][:10]} • {len(DATABASE['companies'])} supported companies • No live data requests")
+with st.expander("Unavailable tested companies"):
+    st.dataframe(pd.DataFrame([{"Ticker": t, "Reason": v} for t,v in DATABASE["unavailable_companies"].items()]), hide_index=True)
 st.write('Estimate the probability of negative net income in the following fiscal year for supported U.S. non-financial companies.')
 with st.form('company'):
-    ticker = st.text_input('Stock ticker', 'MSFT').strip().upper()
+    options = sorted(DATABASE["companies"])
+    ticker = st.selectbox("Supported stock ticker", options, index=options.index("MSFT"))
     submitted = st.form_submit_button('Analyze company')
 if submitted or 'selected_ticker' not in st.session_state:
     st.session_state.selected_ticker = ticker
 selected = st.session_state.selected_ticker
-with st.spinner('Retrieving annual financial statements…'):
+with st.spinner('Calculating from stored SEC annual statements…'):
     result = fetch(selected) if selected else {'error':'Enter a ticker.'}
 
 tabs = st.tabs(['Overview','Financial ratios','Historical trends','Peer comparison','What-if analysis','Model performance','Concepts & Help','Source Code','Data Sources'])
@@ -57,6 +61,12 @@ with tabs[0]:
         st.caption('A high-risk label refers to next-year accounting losses, not bankruptcy or default. Estimates are not guarantees.')
         st.write('Debt source:', result['accounts']['Debt Source'])
         st.write('Interest expense source:', result['interest_source'])
+        st.caption(f"Filing date: {result['sources']['Filing Date']} | Retrieved: {result['retrieved_at'][:10]}")
+        filing_url = f"https://www.sec.gov/Archives/edgar/data/{int(result['cik'])}/{result['sources']['Filing Accession'].replace('-', '')}/"
+        st.markdown(f"[SEC filing directory]({filing_url})")
+        if result['debt_proxy_used']:
+            st.warning("Long-term debt proxy used; other borrowings or lease obligations may be excluded.")
+        st.caption("EBIT is reconstructed as pre-tax income plus reported interest expense; definitions may differ from Compustat.")
 with tabs[1]:
     if valid:
         rows = [{'Ratio': LABELS[k], 'Value': fmt(k,ratios[k]), 'Model log-odds contribution': pred['contributions'].get(k,np.nan)} for k in FEATURES]
@@ -75,11 +85,13 @@ with tabs[2]:
         st.caption('Units: multiples' if metric in MULTIPLES else 'Units: percent')
         st.subheader('Historical model-implied loss probability (%)')
         st.line_chart(h['Loss probability']*100)
+        st.dataframe(h[['Debt source']], use_container_width=True)
+        st.caption('Missing periods are not imputed. Debt proxies may vary by year.')
         st.caption('Retrospective scores using currently available annual statements; not a point-in-time backtest.')
 with tabs[3]:
-    st.write('Enter comparable company tickers. Peer medians use Yahoo Finance, not WRDS data.')
+    st.write('Enter comparable company tickers. Peer medians use the stored SEC snapshot, not WRDS data.')
     with st.form('peers'):
-        text = st.text_input('Peer tickers, comma separated', 'ORCL, CRM, ADBE' if selected=='MSFT' else '')
+        text = st.text_input('Peer tickers, comma separated', 'ADBE, META, GOOGL' if selected=='MSFT' else '')
         run = st.form_submit_button('Compare peers')
     if run:
         st.session_state.peer_request = (selected, list(dict.fromkeys(x.strip().upper() for x in text.split(',') if x.strip() and x.strip().upper()!=selected))[:5])
@@ -122,24 +134,24 @@ with tabs[5]:
     st.dataframe(metrics.style.format('{:.4f}'),use_container_width=True)
     st.bar_chart(metrics.loc[['Accuracy','Precision','Recall','F1 Score','ROC-AUC']])
     st.write(f"Training: {params['training_observations']:,} observations (2005–2017); validation: {params['validation_observations']:,} (2019–2020); testing: {params['testing_observations']:,} (2022–2024).")
-    st.caption('Historical complete-case Compustat sample. Test performance does not establish performance on future Yahoo Finance predictions.')
+    st.caption('Historical complete-case Compustat sample. Test performance does not establish performance on future SEC-based predictions.')
 with tabs[6]:
     st.subheader('Financial concepts and user guide')
     st.markdown('''Enter a supported ticker and click **Analyze company**. View ratios and historical trends, compare selected peers, or explore hypothetical scenarios.
 
-- Debt-to-Assets = (current debt + long-term debt) / ending assets. Reported total debt is a fallback and may include leases differently.
+- Debt-to-Assets = (current debt + long-term debt) / ending assets. Long-term debt proxies may exclude short-term borrowings or leases.
 - ROA = net income / ending assets.
 - Revenue Growth = current annual revenue / prior annual revenue − 1.
 - Asset Turnover = revenue / ending assets.
-- Adjusted Interest Coverage = EBIT / max(interest expense, 0.001 × ending assets). This is a modeling adjustment, not the conventional ratio.
+- Adjusted Interest Coverage = (pre-tax income + interest expense) / max(interest expense, 0.001 × ending assets). This is a modeling adjustment, not the conventional ratio.
 - OCF-to-Assets = operating cash flow / ending assets.
 
 The logistic regression estimates next-year loss probability after clipping ratios at training percentiles and standardizing. High Risk means probability at least 35%, a threshold selected on validation F1-score.
 
-Limitations: missing data, complete-case selection bias, differences in accounting definitions, headquarters versus incorporation filters, approximate annual date alignment, historical restatements, and changing economic conditions. No exact publication dates were available for training. This is an educational accounting loss predictor, not an investment recommendation or default model.''')
+Limitations: missing data, complete-case selection bias, differences in accounting definitions, SEC versus Compustat accounting definitions, debt proxies, reconstructed EBIT, snapshot staleness, historical restatements, and changing economic conditions. No exact publication dates were available for training. This is an educational accounting loss predictor, not an investment recommendation or default model.''')
 with tabs[7]:
     st.write('Application and notebook Python source code (no raw WRDS records).')
-    for filename in ['app.py','financial_engine.py','training_code.py','integration_code.py']:
+    for filename in ['app.py','financial_engine.py','training_code.py','integration_code.py','sec_integration_code.py']:
         with st.expander(filename):
             if (ROOT/filename).exists():
                 st.code((ROOT/filename).read_text(),language='python')
@@ -147,7 +159,7 @@ with tabs[7]:
     st.caption('Notebook source includes the final testing, model export and verification sections. Colab-specific commands require a Colab runtime.')
 with tabs[8]:
     st.markdown('''- [WRDS Compustat](https://wrds-www.wharton.upenn.edu/) — historical model training only.
-- [Yahoo Finance](https://finance.yahoo.com/) via [yfinance](https://github.com/ranaroussi/yfinance) — annual financial statements and company metadata.
+- [SEC EDGAR](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) — stored annual financial accounts and filing metadata used for deployment. Snapshot, not live data.\n- [Yahoo Finance](https://finance.yahoo.com/) via yfinance — original prototype and cross-source comparison only; not queried by the deployed app.
 - Python, pandas, NumPy, Streamlit, scikit-learn, Matplotlib, seaborn and statsmodels — data analysis, model training and visualization.
 - AC420 lecture materials and project instructions — Professor Peter Wysocki.
 - ChatGPT — assistance with methodology, Python code drafting, debugging, and application development.
